@@ -1,0 +1,10 @@
+# Schematic test region (approximate layout, NOT real geometry) — used to test the pipeline.
+region:
+  name: daedeok-schematic
+  bbox: {west: 127.345, south: 36.343, east: 127.415, north: 36.396}
+  utm_epsg: 32652
+  network:
+    source: schematic
+    net_file: data/processed/net/schematic.net.xml
+  corridor_edges_regex: "대덕대로"
+  corridor_bbox: {west: 127.380, south: 36.3640, east: 127.391, north: 36.3765}

@@ -1,0 +1,25 @@
+scenario:
+  id: schematic_closure_static
+  region: configs/region_schematic.yaml
+  date: "2026-11-11"
+  time: {begin: "17:00", end: "19:00", warmup_min: 30}
+  seeds: [1, 2]
+  closures:
+    - id: daedeok-bridge-old-span
+      source: https://www.wikitree.co.kr/articles/1164487
+      period: ["2026-10-21", "2029-05-12"]
+      mode: static
+      selector: {name_regex: "대덕대교"}
+      lane_rules:
+        - {label: "연구단지 방면 5->3", heading_deg: [300, 60], keep_lanes: 3, keep_side: right}
+        - {label: "둔산 방면 5->2", heading_deg: [120, 240], keep_lanes: 2, keep_side: right}
+  car_demand: {mode: synthetic, scale: 0.7, rerouting_probability: 0.3, rerouting_period_s: 120}
+  tashu:
+    enabled: true
+    model: {trips_glob: "data/raw/tashu_synthetic/*.csv", day_type: weekday, train_months: [9, 10], season_factor: 0.85}
+    capacity_default: 12
+    initial_stock: reconstruct
+    walk_radius_m: 300
+    rebalancing: {strategy: B, trucks: 1, interval_min: 20, capacity: 15}
+  modal_shift: {p: 0.0, max_trip_km: 5, station_radius_m: 600}
+  output: {dir: runs, edgedata_period_s: 60, fcd: true, fcd_period_s: 2}

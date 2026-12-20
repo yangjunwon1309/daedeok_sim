@@ -1,0 +1,12 @@
+eclipse-sumo>=1.26
+libsumo>=1.26
+sumolib>=1.26
+pandas>=2.2
+numpy>=2.0
+pyproj>=3.6
+shapely>=2.0
+pyarrow>=15
+pyyaml>=6
+matplotlib>=3.8
+pytest>=8
+pyshp>=2.3

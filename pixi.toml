@@ -1,0 +1,37 @@
+# 노트북 실행 환경 (pixi). sudo 없이 설치된다: `pixi install` 후 `pixi run <task>`.
+# 오래된 pixi(0.40 미만)에서 [workspace]를 모른다고 하면 이 줄을 [project]로 바꾼다.
+[workspace]
+name = "daedeok_sim"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+pandas = ">=2.2"
+numpy = ">=2.0"
+pyproj = ">=3.6"
+shapely = ">=2.0"
+pyarrow = "23.*"         # libsumo 휠이 libarrow 23으로 빌드됨
+pyyaml = ">=6"
+matplotlib = ">=3.8"
+pytest = ">=8"
+pyshp = ">=2.3"
+xlrd = ">=2.0"          # DW .xls (구형 엑셀)
+lxml = "*"              # .xls 가 실제로는 HTML 표인 경우
+openpyxl = "*"
+osmium-tool = "*"       # .pbf bbox 클립
+gdal = "*"              # ogr2ogr (SHP 확인용)
+
+[pypi-dependencies]
+eclipse-sumo = ">=1.26"
+libsumo = ">=1.26"
+sumolib = ">=1.26"
+
+[activation.env]
+PYTHONPATH = "."
+
+[tasks]
+test = "python -m pytest -q tests"
+find-tools = "bash scripts/find_tools.sh"
+roads = "python scripts/list_road_names.py"
+schematic = "python scripts/run_scenario.py configs/scenarios/schematic_baseline.yaml configs/scenarios/schematic_closure.yaml --seeds 1"

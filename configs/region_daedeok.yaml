@@ -1,0 +1,12 @@
+# Real study region: 유성구 남동부 + 서구 북부 (둔산·만년·월평), centred on 대덕대교.
+# bbox and corridor_bbox are approximate — check them on a map before the first build.
+region:
+  name: daedeok
+  bbox: {west: 127.330, south: 36.340, east: 127.420, north: 36.400}
+  utm_epsg: 32652
+  network:
+    source: osm
+    osm_file: data/raw/osm/south-korea-261219.osm.pbf   # or a clipped .osm export of the bbox
+    net_file: data/processed/net/daedeok.net.xml
+  corridor_edges_regex: "대덕대로|대덕대교"
+  corridor_bbox: {west: 127.378, south: 36.360, east: 127.393, north: 36.378}

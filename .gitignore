@@ -1,0 +1,11 @@
+data/raw/
+data/processed/
+runs/
+__pycache__/
+.pytest_cache/
+data/interim/
+.venv/
+.env
+traffic_sim/
+.pixi/
+configs/machine.yaml

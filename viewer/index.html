@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>대덕대교 차로 통제 시뮬레이션</title>
+<meta name="claude:search" content="대덕대교 차로 통제 전후의 차량과 공공자전거 흐름을 기울어진 지도 위에서 재생하는 교통 시뮬레이션 뷰어. 시나리오를 바꾸고 시간을 움직이면 도로별 혼잡 색과 차량·자전거 점, 공사로 막힌 차로가 바뀐다. SUMO 결과를 deck.gl로 그린 교통 상황판에 가깝다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#10201c,#e8f1ed);--ink2:light-dark(#4a5e58,#9fb5ad);--rule:light-dark(#d8e2de,#23342f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-weight:700;line-height:1.05;margin:0}
+button{font:inherit;min-height:44px;border-radius:8px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--g);color:#fff;padding:20px 16px 0}
+.wrap{max-width:1240px;margin:0 auto}
+.top h1{font-size:clamp(26px,4vw,44px);max-width:22em;word-break:keep-all}
+.sub{color:var(--lime);margin:10px 0 16px;max-width:60em;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:14px}
+.bar button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);padding:0 14px}
+.bar button[aria-pressed=true]{background:var(--lime);color:var(--g);border-color:var(--lime);font-weight:600}
+.clock{margin-left:auto;display:flex;gap:10px;align-items:center;color:var(--lime)}
+.clock output{font:700 22px "Inter Tight",sans-serif;color:#fff;min-width:4.2em}
+.clock input{width:min(260px,40vw);accent-color:var(--lime)}
+#map{position:relative;height:min(58vh,560px);background:#0b1b17}
+.legend{position:absolute;left:12px;bottom:12px;background:rgba(6,20,17,.86);color:#e8f1ed;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.7;pointer-events:none}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend b{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.tip{position:absolute;pointer-events:none;background:#fff;color:#10201c;border-radius:6px;padding:6px 8px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none;max-width:240px}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--lime);font-size:15px}
+</style>
+<header class="top"><div class="wrap">
+<h1 id="headline">대덕대교 차로 통제 시뮬레이션</h1>
+<p class="sub" id="sub">스키매틱 도로망과 합성 수요로 파이프라인을 시험한 결과입니다. 실제 대덕대교 예측이 아닙니다.</p>
+<div class="bar" role="group" aria-label="시나리오">
+<span id="scen"></span>
+<div class="clock"><button id="play" aria-label="재생" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);width:44px">❚❚</button>
+<input id="t" type="range" min="0" max="299" value="0" aria-label="재생 시각"><output id="tout">17:30</output></div>
+</div></div></header>
+<div id="map"><div id="load">시뮬레이션 결과를 불러오는 중…</div>
+<div class="legend">
+<div><i style="background:#62c98a"></i>30 km/h 이상 <i style="background:#f2c14e;margin-left:8px"></i>15–30 <i style="background:#ff6f59;margin-left:8px"></i>15 미만</div>
+<div><i style="background:#ffffff;height:6px"></i>공사로 막은 차로</div>
+<div><b style="background:#d6e2dd"></b>승용차 <b style="background:#5ad1ff;margin-left:8px"></b>타슈 <b style="background:#ffb347;margin-left:8px"></b>재배치 트럭</div>
+<div>기둥 높이: 대여소 자전거 수</div>
+</div><div class="tip" id="tip"></div></div>
+
+<style>
+.figs{border-top:1px solid var(--rule);padding:22px 16px 8px}
+.figs h2{font-size:22px;margin-bottom:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0;border-top:1px solid var(--rule)}
+.cell{padding:14px 16px 16px 0;border-bottom:1px solid var(--rule)}
+.cell .k{font-size:13px;color:var(--ink2)}
+.cell .v{font:700 34px/1.1 "Inter Tight",sans-serif}
+.cell .d{font-size:14px;color:var(--ink2)}
+.cell .d.bad{color:#d1432f}
+.bars{margin-top:18px;display:grid;gap:10px}
+.brow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.track{background:light-dark(#eef3f1,#16261f);height:18px;border-radius:4px;overflow:hidden}
+.fill{height:100%;border-radius:4px}
+.note{font-size:13px;color:var(--ink2);margin:18px 0 28px;max-width:70em}
+</style>
+<section class="figs"><div class="wrap">
+<h2>대덕대교네거리~과학공원네거리 회랑, 17~19시 평균</h2>
+<div class="row" id="cards"></div>
+<div class="bars" id="bars"></div>
+<p class="note" id="note"></p>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/deck.gl@9.4.1/dist.min.js"></script>
+<script>
+(async () => {
+const DATA = /*__DATA__*/null ?? await (await fetch('data.json')).json();
+const ids = Object.keys(DATA.scenarios);
+let cur = ids.includes('schematic_closure') ? 'schematic_closure' : ids[0];
+let t = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const T = DATA.window.anim_t1 - DATA.window.anim_t0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hhmm = s => { const m = Math.floor(s / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+$('t').max = T - 1;
+
+// headline from the data
+const K = id => DATA.scenarios[id]?.kpi;
+const b = K('schematic_baseline'), c = K('schematic_closure'), s5 = K('schematic_closure_shift5');
+if (b && c) {
+  const dn = (c.corr_N / b.corr_N - 1) * 100;
+  $('headline').textContent = `차로 통제로 둔산 방면 회랑 속도 ${b.corr_S.toFixed(0)}→${c.corr_S.toFixed(0)} km/h, 연구단지 방면은 ` +
+    (Math.abs(dn) < 5 ? '거의 그대로' : `${b.corr_N.toFixed(0)}→${c.corr_N.toFixed(0)} km/h`);
+}
+$('sub').textContent = DATA.note + ' · 시드 ' + (b?.seeds ?? 1) + '개 평균';
+
+$('scen').innerHTML = ids.map(id => `<button data-id="${esc(id)}" aria-pressed="${id === cur}">${esc(DATA.scenarios[id].label)}</button>`).join(' ');
+$('scen').addEventListener('click', e => { const id = e.target.closest('button')?.dataset.id; if (id) { cur = id; for (const x of $('scen').children) x.setAttribute('aria-pressed', x.dataset.id === cur); render(); } });
+
+// cards + bars
+const base = b;
+$('cards').innerHTML = ids.map(id => {
+  const k = K(id); if (!k) return '';
+  const dS = base ? (k.corr_S / base.corr_S - 1) * 100 : 0, dN = base ? (k.corr_N / base.corr_N - 1) * 100 : 0;
+  const f = v => Math.abs(v) < 0.5 ? '0%' : (v > 0 ? '+' : '') + v.toFixed(0) + '%';
+  return `<div class="cell"><div class="k">${esc(DATA.scenarios[id].label)}</div>
+  <div class="v">${k.corr_S.toFixed(1)} <span style="font-size:16px">km/h 남행</span></div>
+  <div class="d ${dS < -10 ? 'bad' : ''}">${id === 'schematic_baseline' ? '기준' : '기준 대비 ' + f(dS)} · 북행 ${k.corr_N.toFixed(1)} km/h${id === 'schematic_baseline' ? '' : ' (' + f(dN) + ')'}</div>
+  <div class="d">타슈 대여 실패율 ${(k.fail * 100).toFixed(0)}% · 대여 ${k.rentals.toFixed(0)}건</div></div>`;
+}).join('');
+const fails = ids.map(id => [DATA.scenarios[id].label, (K(id)?.fail ?? 0) * 100]);
+$('bars').innerHTML = '<div style="font-size:14px;color:var(--ink2)">타슈 대여 실패율 (자전거가 없어 빌리지 못한 비율)</div>' +
+  fails.map(([l, v]) => `<div class="brow"><span>${esc(l)}</span><div class="track"><div class="fill" style="width:${Math.min(100, v * 2)}%;background:${v > 15 ? '#ff6f59' : '#00463c'}"></div></div><span>${v.toFixed(0)}%</span></div>`).join('');
+$('note').textContent = '막대 길이는 50%를 끝으로 한 비율입니다. 전환 5% 시나리오는 대여소 근처 승용차 통행 가운데 5%를 타슈로 옮긴 가정이며, 늘어난 수요를 기존 자전거로 감당하지 못해 실패율이 오릅니다. 수치는 시뮬레이션 출력이며 관측값이 아닙니다.';
+
+// map
+const C = v => v == null ? [90, 110, 104] : v >= 30 ? [98, 201, 138] : v >= 15 ? [242, 193, 78] : [255, 111, 89];
+const TYPE = {car: [214, 226, 221], tashu: [90, 209, 255], truck: [255, 179, 71]};
+function posAt(tr, tt) {
+  const ts = tr.ts; if (tt < ts[0] || tt > ts[ts.length - 1]) return null;
+  let lo = 0, hi = ts.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= tt) lo = m; else hi = m; }
+  const a = tr.path[lo], z = tr.path[hi], f = ts[hi] === ts[lo] ? 0 : (tt - ts[lo]) / (ts[hi] - ts[lo]);
+  return [a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f];
+}
+let deckgl = null;
+const tip = $('tip');
+function layers() {
+  const S = DATA.scenarios[cur];
+  const minute = Math.floor((DATA.window.anim_t0 + t) / 60) - S.t0_min;
+  const pts = [];
+  for (const tr of S.trips) { const p = posAt(tr, t); if (p) pts.push({p, type: tr.type}); }
+  const smin = Math.floor((DATA.window.anim_t0 + t - S.t0_min * 60) / 60);
+  return [
+    new deck.PathLayer({id: 'roads', data: DATA.edges, getPath: d => d.path, widthUnits: 'meters',
+      getWidth: d => 2.2 + d.lanes * 1.6, widthMinPixels: 2.5, getColor: d => C(S.speed[d.id]?.[minute]), capRounded: true, pickable: true,
+      updateTriggers: {getColor: [cur, minute]}}),
+    new deck.PathLayer({id: 'closed', data: S.closures, getPath: d => d, widthUnits: 'meters', getWidth: 3.2, widthMinPixels: 3,
+      getColor: [255, 255, 255], parameters: {depthTest: false}}),
+    new deck.ColumnLayer({id: 'stations', data: S.stations, diskResolution: 12, radius: 22, extruded: true,
+      getPosition: d => [d.lon, d.lat], getElevation: d => (d.stock[Math.min(smin, d.stock.length - 1)] ?? 0) * 18,
+      getFillColor: d => (d.stock[Math.min(smin, d.stock.length - 1)] ?? 0) === 0 ? [255, 111, 89] : [230, 245, 200],
+      pickable: true, updateTriggers: {getElevation: [cur, smin], getFillColor: [cur, smin]}}),
+    new deck.ScatterplotLayer({id: 'veh', data: pts, getPosition: d => d.p, radiusUnits: 'meters',
+      getRadius: d => d.type === 'car' ? 4 : 3.5, radiusMinPixels: 1.6, getFillColor: d => TYPE[d.type] || TYPE.car})
+  ];
+}
+function render() {
+  $('tout').textContent = hhmm(DATA.window.anim_t0 + t);
+  $('t').value = t;
+  if (deckgl) deckgl.setProps({layers: layers()});
+}
+function boot() {
+  $('load').remove();
+  const lon = DATA.edges.flatMap(e => e.path.map(p => p[0])), lat = DATA.edges.flatMap(e => e.path.map(p => p[1]));
+  const cx = (Math.min(...lon) + Math.max(...lon)) / 2, cy = (Math.min(...lat) + Math.max(...lat)) / 2;
+  const w = $('map').clientWidth;
+  deckgl = new deck.Deck({parent: $('map'), controller: true,
+    initialViewState: {longitude: cx, latitude: cy - 0.004, zoom: w < 600 ? 12.6 : 13.6, pitch: 50, bearing: -12},
+    layers: layers(),
+    onHover: ({object, x, y, layer}) => {
+      if (!object || !layer) { tip.style.display = 'none'; return; }
+      const S = DATA.scenarios[cur];
+      let h = '';
+      if (layer.id === 'roads') {
+        const v = S.speed[object.id]?.[Math.floor((DATA.window.anim_t0 + t) / 60) - S.t0_min];
+        h = `<b>${esc(object.name)}</b><br>${esc(object.id)} · 차로 ${object.lanes}<br>${v == null ? '차량 없음' : v.toFixed(0) + ' km/h'}`;
+      } else if (layer.id === 'stations') {
+        const smin = Math.floor((DATA.window.anim_t0 + t - S.t0_min * 60) / 60);
+        h = `<b>${esc(object.name)}</b><br>자전거 ${object.stock[Math.min(smin, object.stock.length - 1)] ?? 0} / 거치대 ${object.cap}`;
+      }
+      tip.innerHTML = h; tip.style.display = h ? 'block' : 'none';
+      tip.style.left = Math.min(x + 12, $('map').clientWidth - 250) + 'px'; tip.style.top = (y + 12) + 'px';
+    }});
+  let last = performance.now();
+  const tick = now => {
+    if (playing) { t = (t + (now - last) / 1000 * 10) % T; render(); }
+    last = now; requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+$('t').addEventListener('input', e => { t = +e.target.value; render(); });
+$('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; $('play').setAttribute('aria-label', playing ? '일시정지' : '재생'); });
+$('play').textContent = playing ? '❚❚' : '▶';
+if (window.deck) boot(); else $('load').textContent = '지도 라이브러리를 불러오지 못했습니다.';
+render();
+})().catch(e => { const l = document.getElementById('load'); if (l) l.textContent = '데이터를 불러오지 못했습니다: ' + e.message; });
+</script>
+</body>
+</html>
